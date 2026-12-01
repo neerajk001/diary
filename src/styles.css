@@ -178,12 +178,17 @@ textarea {
   min-height: 360px;
   flex: 1;
   resize: vertical;
-  padding: 22px 0;
-  border: 0;
+  padding: 18px;
+  border: 1px solid #303439;
+  border-radius: 10px;
   outline: 0;
   color: #e4e6e8;
-  background: transparent;
+  background: #1d2024;
   line-height: 1.75;
+}
+
+textarea:focus {
+  border-color: #555d65;
 }
 
 textarea::placeholder {
@@ -359,26 +364,43 @@ footer {
   }
 
   .journal-layout {
-    display: flex;
-    flex-direction: column-reverse;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(320px, 1fr) auto;
+    min-height: 0;
   }
 
   .entry-list {
-    padding: 18px 0;
+    grid-row: 2;
+    max-height: min(30dvh, 220px);
+    overflow-y: auto;
+    padding: 14px 0 8px;
     border-top: 1px solid #303439;
     border-right: 0;
   }
 
   .entry-list h2 {
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
 
   .writing-area {
-    min-height: 440px;
-    padding: 28px 0;
+    grid-row: 1;
+    min-height: 0;
+    padding: 22px 0 16px;
+  }
+
+  .date-heading {
+    margin-bottom: 16px;
   }
 
   textarea {
-    min-height: 220px;
+    min-height: 0;
+    resize: none;
+    padding: 16px;
+  }
+
+  .empty-list {
+    margin-bottom: 0;
+    padding: 2px 0;
   }
 }
