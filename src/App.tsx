@@ -61,9 +61,11 @@ export default function App() {
   const [active, setActive] = useState<Entry>(() => newEntry(todayString()))
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [writingMode, setWritingMode] = useState(false)
+  const [showPassphraseUnlock, setShowPassphraseUnlock] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [importPassphrase, setImportPassphrase] = useState('')
   const keyRef = useRef<CryptoKey | null>(null)
+  const resumeKeyRef = useRef<CryptoKey | null>(null)
   const activeRef = useRef(active)
   const entriesRef = useRef(entries)
   const savedIdsRef = useRef(new Set<string>())
@@ -115,6 +117,7 @@ export default function App() {
 
   const lock = useCallback(async () => {
     if (!keyRef.current || lockingRef.current) return
+    const currentKey = keyRef.current
     lockingRef.current = true
     let saveFailed = false
     try {
@@ -123,6 +126,7 @@ export default function App() {
       saveFailed = true
     }
     keyRef.current = null
+    resumeKeyRef.current = currentKey
     activeRef.current = newEntry(todayString())
     entriesRef.current = []
     savedIdsRef.current.clear()
@@ -130,6 +134,7 @@ export default function App() {
     setEntries([])
     setSaveStatus('idle')
     setWritingMode(false)
+    setShowPassphraseUnlock(false)
     setMessage(saveFailed ? 'The latest edit could not be saved before locking.' : '')
     setPassphrase('')
     setScreen('locked')
@@ -186,6 +191,7 @@ export default function App() {
     const unique = Array.from(new Map(decrypted.map((entry) => [entry.date, entry])).values())
     entriesRef.current = unique
     savedIdsRef.current = new Set(unique.map((entry) => entry.id))
+    resumeKeyRef.current = null
     keyRef.current = key
     setEntries(unique)
     setActive(unique.find((entry) => entry.date === todayString()) ?? newEntry(todayString()))
@@ -220,6 +226,16 @@ export default function App() {
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not unlock journal.')
+    }
+  }
+
+  async function resumeJournal() {
+    const key = resumeKeyRef.current
+    if (!key) return
+    try {
+      await openJournal(key)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not resume journal.')
     }
   }
 
@@ -318,35 +334,70 @@ export default function App() {
       <main className="lock-panel">
         <div className="app-mark" aria-hidden="true">N</div>
         <h1>Notes</h1>
-        <p className="muted">{screen === 'setup' ? 'Choose a passphrase to protect your journal.' : 'Enter your passphrase to unlock.'}</p>
-        <form onSubmit={submitLock} className="lock-form">
-          <label htmlFor="passphrase">Passphrase</label>
-          <input
-            id="passphrase"
-            type="password"
-            autoComplete={screen === 'setup' ? 'new-password' : 'current-password'}
-            value={passphrase}
-            onChange={(event) => setPassphrase(event.target.value)}
-            required
-            autoFocus
-          />
-          {screen === 'setup' && (
-            <>
-              <label htmlFor="confirmation">Confirm passphrase</label>
+        <p className="muted">
+          {screen === 'setup'
+            ? 'Choose a passphrase to protect your journal.'
+            : resumeKeyRef.current && !showPassphraseUnlock
+              ? 'Your journal is locked.'
+              : 'Enter your passphrase to unlock.'}
+        </p>
+        {screen === 'locked' && resumeKeyRef.current && !showPassphraseUnlock ? (
+          <div className="lock-form">
+            {message && <p className="notice" role="alert">{message}</p>}
+            <button type="button" onClick={() => void resumeJournal()}>Resume journal</button>
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={() => {
+                setMessage('')
+                setShowPassphraseUnlock(true)
+              }}
+            >Use passphrase instead</button>
+            <p className="fine-print">This tab can resume without a passphrase. Closing or reloading it clears quick resume; anyone with access to this open tab can resume.</p>
+          </div>
+        ) : (
+          <>
+            {screen === 'locked' && resumeKeyRef.current && (
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => {
+                  setMessage('')
+                  setShowPassphraseUnlock(false)
+                  setPassphrase('')
+                }}
+              >Back to quick resume</button>
+            )}
+            <form onSubmit={submitLock} className="lock-form">
+              <label htmlFor="passphrase">Passphrase</label>
               <input
-                id="confirmation"
+                id="passphrase"
                 type="password"
-                autoComplete="new-password"
-                value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
+                autoComplete={screen === 'setup' ? 'new-password' : 'current-password'}
+                value={passphrase}
+                onChange={(event) => setPassphrase(event.target.value)}
                 required
+                autoFocus
               />
-            </>
-          )}
-          {message && <p className="notice" role="alert">{message}</p>}
-          <button type="submit">{screen === 'setup' ? 'Create journal' : 'Unlock'}</button>
-        </form>
-        <p className="fine-print">Your journal is encrypted and stored only on this device. If you forget your passphrase, your entries cannot be recovered.</p>
+              {screen === 'setup' && (
+                <>
+                  <label htmlFor="confirmation">Confirm passphrase</label>
+                  <input
+                    id="confirmation"
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmation}
+                    onChange={(event) => setConfirmation(event.target.value)}
+                    required
+                  />
+                </>
+              )}
+              {message && <p className="notice" role="alert">{message}</p>}
+              <button type="submit">{screen === 'setup' ? 'Create journal' : 'Unlock'}</button>
+            </form>
+            <p className="fine-print">Your journal is encrypted and stored only on this device. If you forget your passphrase, your entries cannot be recovered.</p>
+          </>
+        )}
       </main>
     )
   }

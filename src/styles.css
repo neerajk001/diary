@@ -149,7 +149,6 @@ p {
 }
 
 .writing-exit {
-  display: block;
   position: fixed;
   top: max(8px, env(safe-area-inset-top));
   right: max(14px, env(safe-area-inset-right));
@@ -161,6 +160,10 @@ p {
   color: #858c93;
   background: transparent;
   cursor: pointer;
+}
+
+.app-shell.writing-mode .writing-exit {
+  display: block;
 }
 
 .writing-exit:hover {
@@ -333,6 +336,27 @@ footer {
 
 .lock-form button:hover {
   background: #343a40;
+}
+
+.secondary-action {
+  width: 100%;
+  margin: 12px 0 0;
+  padding: 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #aeb5bc;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.secondary-action:hover {
+  color: #f0f1f2;
+  background: #24282d;
+}
+
+.lock-form .secondary-action {
+  margin-top: 0;
 }
 
 .fine-print {
