@@ -14,6 +14,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 button,
@@ -29,6 +30,7 @@ button {
 .app-shell {
   max-width: 1120px;
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
   padding: 0 32px;
   display: flex;
@@ -81,7 +83,7 @@ p {
 }
 
 .quiet-button,
-.toggle-options button {
+.dialog-actions button {
   border: 0;
   background: transparent;
   color: #b6bbc0;
@@ -91,7 +93,7 @@ p {
 }
 
 .quiet-button:hover,
-.toggle-options button:hover {
+.dialog-actions button:hover {
   background: #24282d;
   color: #f0f1f2;
 }
@@ -199,6 +201,7 @@ footer {
 .lock-panel {
   width: min(100% - 32px, 390px);
   min-height: 100vh;
+  min-height: 100dvh;
   margin: auto;
   padding: 64px 0 40px;
   display: flex;
@@ -332,11 +335,13 @@ footer {
 
 @media (max-width: 680px) {
   .app-shell {
-    padding: 0 18px;
+    padding: env(safe-area-inset-top) max(18px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(18px, env(safe-area-inset-left));
   }
 
   .topbar {
     min-height: 66px;
+    flex-wrap: wrap;
+    gap: 4px;
   }
 
   .actions {
@@ -344,8 +349,13 @@ footer {
   }
 
   .quiet-button {
-    padding: 8px 6px;
+    min-height: 44px;
+    padding: 8px;
     font-size: 0.87rem;
+  }
+
+  .entry-link {
+    min-height: 44px;
   }
 
   .journal-layout {
