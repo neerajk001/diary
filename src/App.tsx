@@ -60,6 +60,7 @@ export default function App() {
   const [entries, setEntries] = useState<Entry[]>([])
   const [active, setActive] = useState<Entry>(() => newEntry(todayString()))
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [writingMode, setWritingMode] = useState(false)
   const [showImportDialog, setShowImportDialog] = useState(false)
   const [importPassphrase, setImportPassphrase] = useState('')
   const keyRef = useRef<CryptoKey | null>(null)
@@ -71,6 +72,8 @@ export default function App() {
   const flushRef = useRef<() => Promise<void>>(async () => {})
   const lockingRef = useRef(false)
   const importRef = useRef<HTMLInputElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const writingExitRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     getConfig()
@@ -126,6 +129,7 @@ export default function App() {
     setActive(activeRef.current)
     setEntries([])
     setSaveStatus('idle')
+    setWritingMode(false)
     setMessage(saveFailed ? 'The latest edit could not be saved before locking.' : '')
     setPassphrase('')
     setScreen('locked')
@@ -186,6 +190,7 @@ export default function App() {
     setEntries(unique)
     setActive(unique.find((entry) => entry.date === todayString()) ?? newEntry(todayString()))
     setSaveStatus('idle')
+    setWritingMode(false)
     setPassphrase('')
     setConfirmation('')
     setMessage('')
@@ -222,6 +227,11 @@ export default function App() {
     const updated = { ...activeRef.current, ...changes }
     activeRef.current = updated
     setActive(updated)
+  }
+
+  function finishWriting() {
+    setWritingMode(false)
+    textareaRef.current?.blur()
   }
 
   async function exportBackup() {
@@ -342,7 +352,7 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell${writingMode ? ' writing-mode' : ''}`}>
       <header className="topbar">
         <div className="brand"><span className="app-mark small" aria-hidden="true">N</span><h1>Notes</h1></div>
         <div className="actions">
@@ -352,6 +362,13 @@ export default function App() {
           <button className="quiet-button" onClick={() => void lock()}>Lock</button>
         </div>
       </header>
+      <button
+        ref={writingExitRef}
+        className="writing-exit"
+        type="button"
+        aria-label="Exit full-screen writing"
+        onClick={finishWriting}
+      >Done</button>
 
       <div className="journal-layout">
         <aside className="entry-list" aria-label="Past entries">
@@ -378,9 +395,20 @@ export default function App() {
             </span>
           </div>
           <textarea
+            ref={textareaRef}
             aria-label="Journal entry"
             value={active.text}
             onChange={(event) => changeActive({ text: event.target.value })}
+            onFocus={() => setWritingMode(true)}
+            onBlur={(event) => {
+              if (event.relatedTarget !== writingExitRef.current) setWritingMode(false)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                finishWriting()
+              }
+            }}
             placeholder="Write something…"
             spellCheck
           />

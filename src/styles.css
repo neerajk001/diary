@@ -98,6 +98,76 @@ p {
   color: #f0f1f2;
 }
 
+.writing-exit {
+  display: none;
+}
+
+.app-shell.writing-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  max-width: none;
+  min-height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+  background: #17191c;
+}
+
+.writing-mode .topbar,
+.writing-mode .entry-list,
+.writing-mode .date-heading,
+.writing-mode footer {
+  display: none;
+}
+
+.writing-mode .journal-layout {
+  display: block;
+  min-height: 0;
+  flex: 1;
+}
+
+.writing-mode .writing-area {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.writing-mode .writing-area textarea {
+  min-height: 0;
+  height: 100%;
+  padding: max(64px, calc(env(safe-area-inset-top) + 52px)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 1.05rem;
+  resize: none;
+}
+
+.writing-mode .writing-area textarea:focus {
+  border: 0;
+}
+
+.writing-exit {
+  display: block;
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 101;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  color: #858c93;
+  background: transparent;
+  cursor: pointer;
+}
+
+.writing-exit:hover {
+  color: #e4e6e8;
+  background: #24282d;
+}
+
 .journal-layout {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
