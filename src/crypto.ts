@@ -13,10 +13,16 @@ export type EncryptedRecord = {
   ciphertext: string
 }
 
+export type Moment = {
+  id: string
+  time: string | null
+  text: string
+}
+
 export type Entry = {
   id: string
   date: string
-  text: string
+  moments: Moment[]
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -124,11 +130,25 @@ export async function unlockKey(passphrase: string, config: KdfConfig): Promise<
   return key
 }
 
+function isLocalTime(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return false
+  return true
+}
+
+function isMoment(value: unknown): value is Moment {
+  if (!value || typeof value !== 'object') return false
+  const moment = value as Partial<Moment>
+  return typeof moment.id === 'string' &&
+    moment.id.length > 0 &&
+    (moment.time === null || isLocalTime(moment.time)) &&
+    typeof moment.text === 'string'
+}
+
 export async function encryptEntry(key: CryptoKey, entry: Entry): Promise<EncryptedRecord> {
   const additionalData = new TextEncoder().encode(entry.id)
   const encrypted = await encryptBytes(key, new TextEncoder().encode(JSON.stringify({
     date: entry.date,
-    text: entry.text,
+    moments: entry.moments,
   })), additionalData)
   return { id: entry.id, ...encrypted }
 }
@@ -136,11 +156,19 @@ export async function encryptEntry(key: CryptoKey, entry: Entry): Promise<Encryp
 export async function decryptEntry(key: CryptoKey, record: EncryptedRecord): Promise<Entry> {
   const additionalData = new TextEncoder().encode(record.id)
   const content = JSON.parse(new TextDecoder().decode(await decryptBytes(key, record, additionalData)))
-  if (
-    typeof content.date !== 'string' ||
-    typeof content.text !== 'string'
-  ) {
+  if (typeof content.date !== 'string') {
     throw new Error('Backup contains an invalid entry.')
   }
-  return { id: record.id, date: content.date, text: content.text }
+  if (Array.isArray(content.moments)) {
+    if (content.moments.length === 0 || !content.moments.every(isMoment)) {
+      throw new Error('Backup contains an invalid entry.')
+    }
+    return { id: record.id, date: content.date, moments: content.moments }
+  }
+  if (typeof content.text !== 'string') throw new Error('Backup contains an invalid entry.')
+  return {
+    id: record.id,
+    date: content.date,
+    moments: [{ id: crypto.randomUUID(), time: null, text: content.text }],
+  }
 }

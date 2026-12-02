@@ -5,7 +5,7 @@ const DB_VERSION = 1
 const CONFIG_KEY = 'kdf'
 
 export type Backup = {
-  version: 1
+  version: 1 | 2
   config: KdfConfig
   entries: EncryptedRecord[]
 }

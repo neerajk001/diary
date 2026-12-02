@@ -6,7 +6,7 @@ import {
   encryptEntry,
   unlockKey,
 } from './crypto'
-import type { Entry, KdfConfig } from './crypto'
+import type { Entry, KdfConfig, Moment } from './crypto'
 import {
   getConfig,
   getRecords,
@@ -34,18 +34,52 @@ function prettyDate(date: string): string {
   })
 }
 
+function currentTime(): string {
+  const now = new Date()
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
+function newMoment(time: string | null = currentTime()): Moment {
+  return { id: crypto.randomUUID(), time, text: '' }
+}
+
 function newEntry(date: string): Entry {
-  return { id: crypto.randomUUID(), date, text: '' }
+  return { id: crypto.randomUUID(), date, moments: [newMoment()] }
 }
 
 function isEntryContent(entry: Entry): boolean {
-  return entry.text.length > 0
+  return entry.moments.some((moment) => moment.text.length > 0)
+}
+
+function sortedMoments(entry: Entry): Moment[] {
+  return entry.moments
+    .map((moment, index) => ({ moment, index }))
+    .sort((a, b) => {
+      if (a.moment.time === null) return b.moment.time === null ? a.index - b.index : -1
+      if (b.moment.time === null) return 1
+      return a.moment.time.localeCompare(b.moment.time) || a.index - b.index
+    })
+    .map(({ moment }) => moment)
+}
+
+function entryPreview(entry: Entry): string {
+  const moments = sortedMoments(entry)
+  let latestText = ''
+  for (let index = moments.length - 1; index >= 0; index--) {
+    const text = moments[index].text.trim().split('\n')[0]
+    if (text) {
+      latestText = text
+      break
+    }
+  }
+  const count = entry.moments.length
+  return `${count} ${count === 1 ? 'moment' : 'moments'}${latestText ? ` · ${latestText}` : ''}`
 }
 
 function isBackup(value: unknown): value is Backup {
   if (!value || typeof value !== 'object') return false
   const backup = value as Partial<Backup>
-  return backup.version === 1 &&
+  return (backup.version === 1 || backup.version === 2) &&
     typeof backup.config === 'object' &&
     backup.config !== null &&
     Array.isArray(backup.entries)
@@ -59,6 +93,7 @@ export default function App() {
   const [message, setMessage] = useState('')
   const [entries, setEntries] = useState<Entry[]>([])
   const [active, setActive] = useState<Entry>(() => newEntry(todayString()))
+  const [activeMomentId, setActiveMomentId] = useState(() => active.moments[0].id)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [writingMode, setWritingMode] = useState(false)
   const [showPassphraseUnlock, setShowPassphraseUnlock] = useState(false)
@@ -194,7 +229,9 @@ export default function App() {
     resumeKeyRef.current = null
     keyRef.current = key
     setEntries(unique)
-    setActive(unique.find((entry) => entry.date === todayString()) ?? newEntry(todayString()))
+    const todayEntry = unique.find((entry) => entry.date === todayString()) ?? newEntry(todayString())
+    setActive(todayEntry)
+    setActiveMomentId(sortedMoments(todayEntry)[todayEntry.moments.length - 1].id)
     setSaveStatus('idle')
     setWritingMode(false)
     setPassphrase('')
@@ -239,10 +276,24 @@ export default function App() {
     }
   }
 
-  function changeActive(changes: Pick<Entry, 'text'>) {
-    const updated = { ...activeRef.current, ...changes }
+  function changeMoment(momentId: string, changes: Partial<Pick<Moment, 'time' | 'text'>>) {
+    const updated = {
+      ...activeRef.current,
+      moments: activeRef.current.moments.map((moment) =>
+        moment.id === momentId ? { ...moment, ...changes } : moment,
+      ),
+    }
     activeRef.current = updated
     setActive(updated)
+  }
+
+  function addMoment() {
+    const moment = newMoment()
+    const updated = { ...activeRef.current, moments: [...activeRef.current.moments, moment] }
+    activeRef.current = updated
+    setActive(updated)
+    setActiveMomentId(moment.id)
+    setSaveStatus('idle')
   }
 
   function finishWriting() {
@@ -254,7 +305,7 @@ export default function App() {
     if (!config) return
     try {
       await flush()
-      const backup: Backup = { version: 1, config, entries: await getRecords() }
+      const backup: Backup = { version: 2, config, entries: await getRecords() }
       const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -302,6 +353,7 @@ export default function App() {
     })
     activeRef.current = entry
     setActive(entry)
+    setActiveMomentId(sortedMoments(entry)[entry.moments.length - 1].id)
     setSaveStatus('idle')
     setMessage('')
   }
@@ -313,6 +365,7 @@ export default function App() {
   }
 
   const sortedEntries = [...entries].sort((a, b) => b.date.localeCompare(a.date))
+  const displayedMoments = sortedMoments(active)
 
   if (screen === 'loading') {
     return <main className="lock-panel"><p>Opening Notes…</p></main>
@@ -433,7 +486,7 @@ export default function App() {
               onClick={() => selectEntry(entry)}
             >
               <span>{prettyDate(entry.date)}</span>
-              <span className="entry-preview">{entry.text.trim().split('\n')[0] || '—'}</span>
+              <span className="entry-preview">{entryPreview(entry)}</span>
             </button>
           ))}
         </aside>
@@ -445,24 +498,47 @@ export default function App() {
               {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : saveStatus === 'error' ? 'Could not save' : ''}
             </span>
           </div>
-          <textarea
-            ref={textareaRef}
-            aria-label="Journal entry"
-            value={active.text}
-            onChange={(event) => changeActive({ text: event.target.value })}
-            onFocus={() => setWritingMode(true)}
-            onBlur={(event) => {
-              if (event.relatedTarget !== writingExitRef.current) setWritingMode(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                finishWriting()
-              }
-            }}
-            placeholder="Write something…"
-            spellCheck
-          />
+          <div className="moment-list">
+            {displayedMoments.map((moment) => (
+              <article
+                className={`moment-card${moment.id === activeMomentId ? ' active' : ''}`}
+                key={moment.id}
+              >
+                <div className="moment-meta">
+                  <label htmlFor={`moment-time-${moment.id}`}>Time</label>
+                  <input
+                    id={`moment-time-${moment.id}`}
+                    type="time"
+                    value={moment.time ?? ''}
+                    onChange={(event) => changeMoment(moment.id, { time: event.target.value || null })}
+                    aria-label="Moment time"
+                  />
+                </div>
+                <textarea
+                  ref={moment.id === activeMomentId ? textareaRef : undefined}
+                  aria-label={moment.time ? `Journal entry at ${moment.time}` : 'Untimed journal entry'}
+                  value={moment.text}
+                  onChange={(event) => changeMoment(moment.id, { text: event.target.value })}
+                  onFocus={() => {
+                    setActiveMomentId(moment.id)
+                    setWritingMode(true)
+                  }}
+                  onBlur={(event) => {
+                    if (event.relatedTarget !== writingExitRef.current) setWritingMode(false)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault()
+                      finishWriting()
+                    }
+                  }}
+                  placeholder="Write something…"
+                  spellCheck
+                />
+              </article>
+            ))}
+          </div>
+          <button type="button" className="add-moment" onClick={addMoment}>+ Add moment</button>
           {message && <p className="notice" role="status">{message}</p>}
         </section>
       </div>
